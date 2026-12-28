@@ -5,7 +5,7 @@
 # 新增功能（排序从新到旧）
 - 新增sing-box正式版和测试版版本切换
 - 任意门，ss解锁流媒体，任意门中转（仅在二合一版本中）
-- 全面适配sing-box1.8.0
+- 全面适配sing-box1.13.0及以上
 - 新增更多warp解锁功能，geo和domain_keword,全局接管等
 - 新添加了hysteria2端口跳跃功能
 
@@ -17,13 +17,13 @@
 ### reality和hysteria2 vmess ws三合一脚本
 
 ```bash
-bash <(curl -fsSL https://github.com/vveg26/sing-box-reality-hysteria2/raw/main/beta.sh)
+bash <(curl -fsSL https://github.com/UTOPIA-Moderate/sing-box-reality-hysteria2/raw/main/beta.sh)
 ```
 
 ### reality hysteria2二合一脚本
 
 ```bash
-bash <(curl -fsSL https://github.com/vveg26/sing-box-reality-hysteria2/raw/main/install.sh)
+bash <(curl -fsSL https://github.com/UTOPIA-Moderate/sing-box-reality-hysteria2/raw/main/install.sh)
 ```
 
 ## 功能
@@ -52,10 +52,10 @@ bash <(curl -fsSL https://github.com/vveg26/sing-box-reality-hysteria2/raw/main/
 [文档](https://github.com/apernet/tcp-brutal/blob/master/README.zh.md)
 
 ```bash
-bash <(curl -fsSL https://github.com/vveg26/sing-box-reality-hysteria2/raw/main/tcp-brutal-reality.sh)
+bash <(curl -fsSL https://github.com/UTOPIA-Moderate/sing-box-reality-hysteria2/raw/main/tcp-brutal-reality.sh)
 ```
 ### brutal reality vision reality hysteria2三合一(双端sing-box 1.7.0及以上可用)，warp分类，端口跳跃等功能
 
 ```bash
-bash <(curl -fsSL https://github.com/vveg26/sing-box-reality-hysteria2/raw/main/brutal-reality-hysteria.sh)
+bash <(curl -fsSL https://github.com/UTOPIA-Moderate/sing-box-reality-hysteria2/raw/main/brutal-reality-hysteria.sh)
 ```
