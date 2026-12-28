@@ -392,7 +392,7 @@ rules:
 EOF
   echo ""
   echo ""
-  show_notice "sing-box客户端配置1.8.0及以上"
+  show_notice "sing-box客户端配置1.13.0及以上"
 cat << EOF
 {
   "log": {
@@ -416,22 +416,22 @@ cat << EOF
   "dns": {
     "servers": [
       {
+        "type": "https",
         "tag": "proxyDns",
-        "address": "https://8.8.8.8/dns-query",
+        "server": "8.8.8.8",
         "detour": "proxy"
       },
       {
+        "type": "https",
         "tag": "localDns",
-        "address": "https://223.5.5.5/dns-query",
+        "server": "223.5.5.5",
         "detour": "direct"
       },
       {
-        "tag": "block",
-        "address": "rcode://success"
-      },
-      {
+        "type": "fakeip",
         "tag": "remote",
-        "address": "fakeip"
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "fc00::/18"
       }
     ],
     "rules": [
@@ -445,12 +445,8 @@ cat << EOF
       },
       {
         "rule_set": "geosite-category-ads-all",
-        "server": "block"
-      },
-      {
-        "outbound": "any",
-        "server": "localDns",
-        "disable_cache": true
+        "action": "predefined",
+        "rcode": "NOERROR"
       },
       {
         "rule_set": "geosite-cn",
@@ -476,22 +472,17 @@ cat << EOF
         "server": "remote"
       }
     ],
-    "fakeip": {
-      "enabled": true,
-      "inet4_range": "198.18.0.0/15",
-      "inet6_range": "fc00::/18"
-    },
-    "independent_cache": true,
     "strategy": "ipv4_only"
   },
   "inbounds": [
     {
       "type": "tun",
-      "inet4_address": "172.19.0.1/30",
+      "address": [
+        "172.19.0.1/30"
+      ],
       "mtu": 9000,
       "auto_route": true,
       "strict_route": true,
-      "sniff": true,
       "endpoint_independent_nat": false,
       "stack": "system",
       "platform": {
@@ -506,7 +497,6 @@ cat << EOF
       "type": "mixed",
       "listen": "127.0.0.1",
       "listen_port": 2080,
-      "sniff": true,
       "users": []
     }
   ],
@@ -565,14 +555,6 @@ cat << EOF
       "type": "direct"
     },
     {
-      "tag": "block",
-      "type": "block"
-    },
-    {
-      "tag": "dns-out",
-      "type": "dns"
-    },
-    {
       "tag": "auto",
       "type": "urltest",
       "outbounds": [
@@ -613,20 +595,27 @@ cat << EOF
   ],
   "route": {
     "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "localDns",
+      "disable_cache": true
+    },
     "final": "proxy",
     "rules": [
       {
+        "action": "sniff"
+      },
+      {
         "protocol": "dns",
-        "outbound": "dns-out"
+        "action": "hijack-dns"
       },
       {
         "network": "udp",
         "port": 443,
-        "outbound": "block"
+        "action": "reject"
       },
       {
         "rule_set": "geosite-category-ads-all",
-        "outbound": "block"
+        "action": "reject"
       },
       {
         "clash_mode": "direct",
@@ -830,19 +819,19 @@ process_warp(){
             case $warp_mode in
                 0)
                     current_mode="Ipv6优先"
-                    current_mode1="warp-IPv6-prefer-out"
+                    current_mode1="wireguard-out"
                     ;;
                 1)
                     current_mode="Ipv4优先"
-                    current_mode1="warp-IPv4-prefer-out"
+                    current_mode1="wireguard-out"
                     ;;
                 2)
                     current_mode="Ipv6仅允许"
-                    current_mode1="warp-IPv6-out"
+                    current_mode1="wireguard-out"
                     ;;
                 3)
                     current_mode="Ipv4仅允许"
-                    current_mode1="warp-IPv4-out"
+                    current_mode1="wireguard-out"
                     ;;
                 4)
                     current_mode="任意门解锁"
@@ -908,30 +897,34 @@ process_warp(){
               user_input=${user_input:-1}
               case $user_input in
                   1)
-                      warp_out="warp-IPv6-prefer-out"
+                      warp_out="wireguard-out"
+                      warp_strategy="prefer_ipv6"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=0/" /root/sbox/config
                       break
                       ;;
                   2)
-                      warp_out="warp-IPv4-prefer-out"
+                      warp_out="wireguard-out"
+                      warp_strategy="prefer_ipv4"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=1/" /root/sbox/config
                       break
                       ;;
                   3)
-                      warp_out="warp-IPv6-out"
+                      warp_out="wireguard-out"
+                      warp_strategy="ipv6_only"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=2/" /root/sbox/config
                       break
                       ;;
                   4)
-                      warp_out="warp-IPv4-out"
+                      warp_out="wireguard-out"
+                      warp_strategy="ipv4_only"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=3/" /root/sbox/config
                       break
                       ;;
                   5)
                       read -p "请输入落地机vps ip: " ipaddress
                       read -p "请输入落地机vps 端口: " tport
-                      jq --arg new_address "$ipaddress" --argjson new_port "$tport" '.outbounds |= map(if .tag == "doko" then .override_address = $new_address | .override_port = ($new_port | tonumber) else . end)' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                       warp_out="doko"
+                      warp_strategy="prefer_ipv4"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=4/" /root/sbox/config
                       break
                       ;;
@@ -941,6 +934,7 @@ process_warp(){
                       read -p "请输入落地机vps ss密码: " sspwd
                       jq --arg new_address "$ssipaddress" --arg sspwd "$sspwd" --argjson new_port "$sstport" '.outbounds |= map(if .tag == "ss-out" then .server = $new_address | .password = $sspwd | .server_port = ($new_port | tonumber) else . end)' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                       warp_out="ss-out"
+                      warp_strategy="prefer_ipv4"
                       sed -i "s/WARP_MODE=.*/WARP_MODE=5/" /root/sbox/config
                       break
                       ;;
@@ -955,16 +949,57 @@ process_warp(){
                       ;;
               esac
           done
-            jq --arg warp_out "$warp_out" '.route.rules[].outbound |= $warp_out' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+            jq --arg warp_out "$warp_out" --arg dns_strategy "$warp_strategy" --arg ipaddress "${ipaddress:-1.0.0.1}" --arg tport "${tport:-53}" '
+.route.rules = (
+  ([ (.route.rules // [])[] | select((has("rule_set") or has("domain_keyword")) | not) ]) as $keep
+  | ([ (.route.rules // [])[] | select((has("rule_set") or has("domain_keyword")) and .action != "resolve") ]) as $routes
+  | $keep + ($routes | map(
+      del(.action, .outbound, .override_address, .override_port) as $m
+      | if $warp_out == "wireguard-out" then
+          [
+            ($m + {
+              "action": "resolve",
+              "strategy": $dns_strategy
+            }),
+            ($m + {
+              "action": "route",
+              "outbound": "wireguard-out"
+            })
+          ]
+        elif $warp_out == "doko" then
+          [
+            ($m + {
+              "action": "route",
+              "outbound": "direct",
+              "override_address": $ipaddress,
+              "override_port": ($tport | tonumber)
+            })
+          ]
+        else
+          [
+            ($m + {
+              "action": "route",
+              "outbound": $warp_out
+            })
+          ]
+        end
+  ) | add // [])
+)' "/root/sbox/sbconfig_server.json" > "/root/sbox/sbconfig_server.json.temp" && mv "/root/sbox/sbconfig_server.json.temp" "/root/sbox/sbconfig_server.json"
             if [ "$warp_option" -ne 0 ]; then
-              jq --arg warp_out "$warp_out" '.route.final = $warp_out' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+              if [ "$warp_out" = "doko" ]; then
+                warning "任意门解锁无法使用全局接管，已切换为手动分流"
+                jq '.route.final = "direct"' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+                sed -i "s/WARP_OPTION=.*/WARP_OPTION=0/" /root/sbox/config
+              else
+                jq --arg warp_out "$warp_out" '.route.final = $warp_out' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+              fi
             fi
             reload_singbox
             ;;
           3)
             info "请选择："
             echo ""
-            info "1. 手动添加geosite分流（适配singbox1.8.0)"
+            info "1. 手动添加geosite分流（适配singbox1.13.0)"
             info "2. 手动添加域名关键字匹配分流"
             info "0. 退出"
             echo ""
@@ -992,7 +1027,7 @@ process_warp(){
                             url="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/$new_keyword.srs"
                             formatted_keyword="geosite-$new_keyword"
                             # 检查是否存在相同的 geosite 关键字
-                            if jq --arg formatted_keyword "$formatted_keyword" '.route.rules[0].rule_set | any(. == $formatted_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
+                            if jq --arg formatted_keyword "$formatted_keyword" '(.route.rules[] | select(.rule_set) | .rule_set) | any(. == $formatted_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
                               echo "geosite已存在，不添加重复项: $formatted_keyword"
                             else
                               http_status=$(curl -s -o /dev/null -w "%{http_code}" "$url")
@@ -1007,7 +1042,7 @@ process_warp(){
                                     "download_detour": "direct"
                                   }'
 
-                                jq --arg formatted_keyword "$formatted_keyword" '.route.rules[0].rule_set += [$formatted_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+                                jq --arg formatted_keyword "$formatted_keyword" '(.route.rules[] | select(.rule_set) | .rule_set) += [$formatted_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                                 jq --argjson new_rule "$new_rule" '.route.rule_set += [$new_rule]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
 
                                 echo "geosite已添加: $new_rule"
@@ -1020,8 +1055,8 @@ process_warp(){
                             #delete domain keywords
                             read -p "请输入要删除的域名关键字（若要删除geosite-openai，输入openai） " keyword_to_delete
                             formatted_keyword="geosite-$keyword_to_delete"
-                            if jq --arg formatted_keyword "$formatted_keyword" '.route.rules[0].rule_set | any(. == $formatted_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
-                              jq --arg formatted_keyword "$formatted_keyword" '.route.rules[0].rule_set -= [$formatted_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+                            if jq --arg formatted_keyword "$formatted_keyword" '(.route.rules[] | select(.rule_set) | .rule_set) | any(. == $formatted_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
+                              jq --arg formatted_keyword "$formatted_keyword" '(.route.rules[] | select(.rule_set) | .rule_set) -= [$formatted_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                               #卸载ruleset
                               jq --arg formatted_keyword "$formatted_keyword" 'del(.route.rule_set[] | select(.tag == $formatted_keyword))' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                               echo "域名关键字已删除: $formatted_keyword"
@@ -1058,18 +1093,18 @@ process_warp(){
                           1)
                             #add domain keywords
                             read -p "请输入要添加的域名关键字: " new_keyword
-                            if jq --arg new_keyword "$new_keyword" '.route.rules[1].domain_keyword | any(. == $new_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
+                            if jq --arg new_keyword "$new_keyword" '(.route.rules[] | select(.domain_keyword) | .domain_keyword) | any(. == $new_keyword)' /root/sbox/sbconfig_server.json | grep -q "true"; then
                               echo "域名关键字已存在，不添加重复项: $new_keyword"
                             else
-                              jq --arg new_keyword "$new_keyword" '.route.rules[1].domain_keyword += [$new_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+                              jq --arg new_keyword "$new_keyword" '(.route.rules[] | select(.domain_keyword) | .domain_keyword) += [$new_keyword]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                               echo "域名关键字已添加: $new_keyword"
                             fi
                             ;;
                           2)
                             #delete domain keywords
                             read -p "请输入要删除的域名关键字: " keyword_to_delete
-                            if jq --arg keyword_to_delete "$keyword_to_delete" '.route.rules[1].domain_keyword | any(. == $keyword_to_delete)' /root/sbox/sbconfig_server.json | grep -q "true"; then
-                              jq --arg keyword_to_delete "$keyword_to_delete" '.route.rules[1].domain_keyword -= [$keyword_to_delete]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
+                            if jq --arg keyword_to_delete "$keyword_to_delete" '(.route.rules[] | select(.domain_keyword) | .domain_keyword) | any(. == $keyword_to_delete)' /root/sbox/sbconfig_server.json | grep -q "true"; then
+                              jq --arg keyword_to_delete "$keyword_to_delete" '(.route.rules[] | select(.domain_keyword) | .domain_keyword) -= [$keyword_to_delete]' /root/sbox/sbconfig_server.json > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp /root/sbox/sbconfig_server.json
                               echo "域名关键字已删除: $keyword_to_delete"
                             else
                               echo "域名关键字不存在，不执行删除操作: $keyword_to_delete"
@@ -1177,29 +1212,34 @@ enable_warp(){
       user_input=${user_input:-1}
       case $user_input in
           1)
-              warp_out="warp-IPv6-prefer-out"
+              warp_out="wireguard-out"
+              warp_strategy="prefer_ipv6"
               sed -i "s/WARP_MODE=.*/WARP_MODE=0/" /root/sbox/config
               break
               ;;
           2)
-              warp_out="warp-IPv4-prefer-out"
+              warp_out="wireguard-out"
+              warp_strategy="prefer_ipv4"
               sed -i "s/WARP_MODE=.*/WARP_MODE=1/" /root/sbox/config
               break
               ;;
           3)
-              warp_out="warp-IPv6-out"
+              warp_out="wireguard-out"
+              warp_strategy="ipv6_only"
               sed -i "s/WARP_MODE=.*/WARP_MODE=2/" /root/sbox/config
               break
               ;;
           4)
-              warp_out="warp-IPv4-out"
+              warp_out="wireguard-out"
+              warp_strategy="ipv4_only"
               sed -i "s/WARP_MODE=.*/WARP_MODE=3/" /root/sbox/config
               break
               ;;
           5)
-              read -p "请输入落地机vps ip: " ssipaddress
-              read -p "请输入落地机vps 端口: " sstport
+              read -p "请输入落地机vps ip: " ipaddress
+              read -p "请输入落地机vps 端口: " tport
               warp_out="doko"
+              warp_strategy="prefer_ipv4"
               sed -i "s/WARP_MODE=.*/WARP_MODE=4/" /root/sbox/config
               break
               ;;
@@ -1208,6 +1248,7 @@ enable_warp(){
               read -p "请输入落地机vps 端口: " sstport
               read -p "请输入落地机vps ss密码: " sspwd
               warp_out="ss-out"
+              warp_strategy="prefer_ipv4"
               sed -i "s/WARP_MODE=.*/WARP_MODE=5/" /root/sbox/config
               break
               ;;
@@ -1223,92 +1264,109 @@ enable_warp(){
       esac
   done
 
-      jq --arg private_key "$private_key" --arg v6 "$v6" --arg reserved "$reserved" --arg warp_out "$warp_out" --arg ipaddress "$ipaddress" --arg tport "$tport" --arg ssipaddress "$ssipaddress" --arg sstport "$sstport" --arg sspwd "$sspwd" '
-          .route = {
-            "final": "direct",
-            "rules": [
-              {
-                "rule_set": ["geosite-openai","geosite-netflix"],
-                "outbound": $warp_out
-              },
-              {
-                "domain_keyword": [
-                  "ipaddress"
-                ],
-                "outbound": $warp_out
-              }
-            ],
-            "rule_set": [
-              { 
-                "tag": "geosite-openai",
-                "type": "remote",
-                "format": "binary",
-                "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/openai.srs",
-                "download_detour": "direct"
-              },
-              {
-                "tag": "geosite-netflix",
-                "type": "remote",
-                "format": "binary",
-                "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/netflix.srs",
-                "download_detour": "direct"
-              }
-            ]
-          } | .outbounds += [
-            {
-              "type": "direct",
-              "tag": "warp-IPv4-out",
-              "detour": "wireguard-out",
-              "domain_strategy": "ipv4_only"
-            },
-            {
-              "type": "direct",
-              "tag": "warp-IPv6-out",
-              "detour": "wireguard-out",
-              "domain_strategy": "ipv6_only"
-            },
-            {
-              "type": "direct",
-              "tag": "warp-IPv6-prefer-out",
-              "detour": "wireguard-out",
-              "domain_strategy": "prefer_ipv6"
-            },
-            {
-              "type": "direct",
-              "tag": "warp-IPv4-prefer-out",
-              "detour": "wireguard-out",
-              "domain_strategy": "prefer_ipv4"
-            },
-            {
-              "type": "wireguard",
-              "tag": "wireguard-out",
-              "server": "162.159.192.1",
-              "server_port": 2408,
-              "local_address": [
-                "172.16.0.2/32",
-                $v6 + "/128"
-              ],
-              "private_key": $private_key,
-              "peer_public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
-              "reserved": $reserved,
-              "mtu": 1280
-            },
-            {
-              "type": "direct",
-              "tag": "doko",
-              "override_address": $ipaddress,
-              "override_port": ($tport | tonumber),
-              "proxy_protocol": 0
-            },
-            {
-              "type": "shadowsocks",
-              "tag": "ss-out",
-              "server": $ssipaddress,
-              "server_port": ($sstport | tonumber),
-              "method": "2022-blake3-aes-128-gcm",
-              "password": $sspwd
-            }
-          ]' "/root/sbox/sbconfig_server.json" > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp "/root/sbox/sbconfig_server.json"
+      jq --arg private_key "$private_key" --arg v6 "$v6" --arg reserved "$reserved" --arg warp_out "$warp_out" --arg dns_strategy "$warp_strategy" --arg ipaddress "$ipaddress" --arg tport "$tport" --arg ssipaddress "$ssipaddress" --arg sstport "$sstport" --arg sspwd "$sspwd" '
+.route = {
+  "default_domain_resolver": {
+    "server": "local",
+    "strategy": "prefer_ipv4"
+  },
+  "final": "direct",
+  "rules": ([
+    {
+      "action": "sniff"
+    }
+  ] + ([
+    {
+      "rule_set": [
+        "geosite-openai",
+        "geosite-netflix"
+      ]
+    },
+    {
+      "domain_keyword": [
+        "ipaddress"
+      ]
+    }
+  ] | map(
+    . as $m
+    | if $warp_out == "wireguard-out" then
+        [
+          ($m + {
+            "action": "resolve",
+            "strategy": $dns_strategy
+          }),
+          ($m + {
+            "action": "route",
+            "outbound": "wireguard-out"
+          })
+        ]
+      elif $warp_out == "doko" then
+        [
+          ($m + {
+            "action": "route",
+            "outbound": "direct",
+            "override_address": $ipaddress,
+            "override_port": ($tport | tonumber)
+          })
+        ]
+      else
+        [
+          ($m + {
+            "action": "route",
+            "outbound": $warp_out
+          })
+        ]
+      end
+  ) | add // [])),
+  "rule_set": [
+    {
+      "tag": "geosite-openai",
+      "type": "remote",
+      "format": "binary",
+      "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/openai.srs",
+      "download_detour": "direct"
+    },
+    {
+      "tag": "geosite-netflix",
+      "type": "remote",
+      "format": "binary",
+      "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/netflix.srs",
+      "download_detour": "direct"
+    }
+  ]
+} | .outbounds = ((.outbounds // []) | map(select(.tag != "ss-out"))) + [
+  {
+    "type": "shadowsocks",
+    "tag": "ss-out",
+    "server": $ssipaddress,
+    "server_port": ($sstport | tonumber),
+    "method": "2022-blake3-aes-128-gcm",
+    "password": $sspwd
+  }
+] | .endpoints = ((.endpoints // []) | map(select(.tag != "wireguard-out"))) + [
+  {
+    "type": "wireguard",
+    "tag": "wireguard-out",
+    "mtu": 1280,
+    "address": [
+      "172.16.0.2/32",
+      ($v6 + "/128")
+    ],
+    "private_key": $private_key,
+    "peers": [
+      {
+        "address": "162.159.192.1",
+        "port": 2408,
+        "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+        "allowed_ips": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "reserved": $reserved
+      }
+    ]
+  }
+]' "/root/sbox/sbconfig_server.json" > "/root/sbox/sbconfig_server.json.temp" && mv "/root/sbox/sbconfig_server.json.temp" "/root/sbox/sbconfig_server.json"
 
       sed -i "s/WARP_ENABLE=FALSE/WARP_ENABLE=TRUE/" /root/sbox/config
       sed -i "s/WARP_OPTION=.*/WARP_OPTION=0/" /root/sbox/config
@@ -1316,7 +1374,27 @@ enable_warp(){
 }
 
 disable_warp(){
-    jq 'del(.route) | del(.outbounds[] | select(.tag == "warp-IPv4-out" or .tag == "warp-IPv6-out" or .tag == "doko" or .tag == "ss-out" or .tag == "warp-IPv4-prefer-out" or .tag == "warp-IPv6-prefer-out" or .tag == "wireguard-out"))' "/root/sbox/sbconfig_server.json" > /root/sbox/sbconfig_server.temp && mv /root/sbox/sbconfig_server.temp "/root/sbox/sbconfig_server.json"
+    jq '
+del(.dns.strategy)
+| .endpoints = ((.endpoints // []) | map(select(.tag != "wireguard-out")))
+| .outbounds = ((.outbounds // []) | map(select(
+    .tag != "warp-IPv4-out" and
+    .tag != "warp-IPv6-out" and
+    .tag != "warp-IPv4-prefer-out" and
+    .tag != "warp-IPv6-prefer-out" and
+    .tag != "doko" and
+    .tag != "ss-out" and
+    .tag != "wireguard-out"
+  )))
+| .route = {
+    "default_domain_resolver": "local",
+    "rules": [
+      {
+        "action": "sniff"
+      }
+    ]
+  }
+| if (.endpoints | length) == 0 then del(.endpoints) else . end' "/root/sbox/sbconfig_server.json" > "/root/sbox/sbconfig_server.json.temp" && mv "/root/sbox/sbconfig_server.json.temp" "/root/sbox/sbconfig_server.json"
     sed -i "s/WARP_ENABLE=TRUE/WARP_ENABLE=FALSE/" /root/sbox/config
     reload_singbox
 }
@@ -1389,6 +1467,16 @@ process_doko() {
       esac
     done
 }
+legacy_sniff_override_supported() {
+    local version major minor
+    version=$(/root/sbox/sing-box version 2>/dev/null | awk '/sing-box version/{print $3; exit}' | sed 's/^v//')
+    major=$(echo "$version" | cut -d. -f1)
+    minor=$(echo "$version" | cut -d. -f2)
+    if ! [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+    [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -le 13 ]; }
+}
 process_dokoko() {
     warning "任意门落地机设置，目前只支持解锁使用443端口的网站"
     #TODO 目前只支持点对点操作，一台解锁对一台待解锁（为了防止端口直接暴露被利用），可以尝试使用singbox的路由规则，筛选入站的流量再流出，文档https://sing-box.sagernet.org/zh/configuration/route/rule/
@@ -1408,6 +1496,11 @@ process_dokoko() {
             echo "未删除配置"
         fi
     else
+        if ! legacy_sniff_override_supported; then
+            warning "当前 sing-box 版本已移除 sniff_override_destination，无法添加任意门落地机解锁配置。"
+            warning "请切换到 sing-box 1.13.x 后再使用此功能。"
+            return 0
+        fi
         while true; do
             read -p "请输入解锁服务监听端口: " fport
             if [[ -n "$fport" && "$fport" =~ ^[0-9]+$ ]]; then
@@ -1788,10 +1881,16 @@ cat > /root/sbox/sbconfig_server.json << EOF
     "level": "info",
     "timestamp": true
   },
+  "dns": {
+    "servers": [
+      {
+        "type": "local",
+        "tag": "local"
+      }
+    ]
+  },
   "inbounds": [
     {
-      "sniff": true,
-      "sniff_override_destination": true,
       "type": "vless",
       "tag": "vless-in",
       "listen": "::",
@@ -1817,8 +1916,6 @@ cat > /root/sbox/sbconfig_server.json << EOF
       }
     },
     {
-        "sniff": true,
-        "sniff_override_destination": true,
         "type": "hysteria2",
         "tag": "hy2-in",
         "listen": "::",
@@ -1842,12 +1939,16 @@ cat > /root/sbox/sbconfig_server.json << EOF
         {
             "type": "direct",
             "tag": "direct"
-        },
-        {
-            "type": "block",
-            "tag": "block"
         }
-    ]
+    ],
+    "route": {
+        "default_domain_resolver": "local",
+        "rules": [
+            {
+                "action": "sniff"
+            }
+        ]
+    }
 }
 EOF
 
